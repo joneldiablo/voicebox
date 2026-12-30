@@ -214,10 +214,23 @@ def _mount_frontend(application: FastAPI) -> None:
             name="frontend-assets",
         )
 
+    from fastapi.responses import RedirectResponse
+
+    # The FastMCP Streamable HTTP server is mounted at /mcp but its routes
+    # live under /mcp/ (trailing slash required). In this web build the SPA
+    # catch-all below would otherwise swallow the documented URL
+    # /mcp (no slash), returning 405 for POST and serving index.html for GET.
+    # Redirect /mcp to /mcp/ so MCP clients using the documented endpoint work.
+    @application.api_route("/mcp", methods=["GET", "POST", "HEAD"], include_in_schema=False)
+    async def redirect_mcp():
+        return RedirectResponse(url="/mcp/", status_code=307)
+
     # SPA catch-all: serve files if they exist, otherwise index.html for
     # client-side routes like /voices, /stories, /models, etc.
     @application.get("/{full_path:path}")
     async def serve_spa(full_path: str):
+        if full_path == "mcp" or full_path.startswith("mcp/"):
+            return RedirectResponse(url="/mcp/", status_code=307)
         file_path = (frontend_dir / full_path).resolve()
         # Guard against path traversal — only serve files inside frontend_dir
         if full_path and file_path.is_file() and file_path.is_relative_to(frontend_dir):
