@@ -12,12 +12,17 @@
  */
 
 import type {
+  AppFolder,
+  AudioDevice,
+  FileDropEvent,
+  FileFilter,
   Platform,
   PlatformAudio,
   PlatformFilesystem,
   PlatformLifecycle,
   PlatformMetadata,
   PlatformUpdater,
+  ServerLogEntry,
   UpdateStatus,
 } from './types';
 
@@ -32,8 +37,14 @@ const EMPTY_UPDATE_STATUS: UpdateStatus = {
 };
 
 const webFilesystem: PlatformFilesystem = {
-  async saveFile(filename: string, blob: Blob) {
+  async saveFile(
+    filename: string,
+    contents: Blob | (() => Promise<Blob | Response>),
+    _filters?: FileFilter[],
+  ) {
     // Browser download via object URL — file filters are a desktop concept
+    const data = typeof contents === 'function' ? await contents() : contents;
+    const blob = data instanceof Response ? await data.blob() : data;
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = url;
@@ -42,15 +53,29 @@ const webFilesystem: PlatformFilesystem = {
     anchor.click();
     anchor.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    return filename;
   },
 
-  async openPath(path: string) {
-    window.open(path, '_blank', 'noopener');
+  async openAppFolder(_folder: AppFolder) {
+    // No filesystem access in browser
   },
 
-  async pickDirectory() {
+  async pickDirectory(_title: string) {
     // Browsers can't return a persistent directory path
     return null;
+  },
+
+  async pickFile(_title: string, _filters?: FileFilter[]) {
+    return null;
+  },
+
+  async pickSavePath(_defaultName: string, _filters?: FileFilter[]) {
+    return null;
+  },
+
+  subscribeToFileDrops(_callback: (event: FileDropEvent) => void) {
+    // DOM drop events are handled directly by the browser UI
+    return () => {};
   },
 };
 
@@ -66,16 +91,16 @@ const webAudio: PlatformAudio = {
   async isSystemAudioSupported() {
     return false;
   },
-  async startSystemAudioCapture() {
-    throw new Error('System audio capture is not supported in the browser.');
+  async startSystemAudioCapture(_maxDurationSecs: number) {
+    throw new Error('System audio capture is only available in the desktop app.');
   },
   async stopSystemAudioCapture() {
-    throw new Error('System audio capture is not supported in the browser.');
+    throw new Error('System audio capture is only available in the desktop app.');
   },
-  async listOutputDevices() {
+  async listOutputDevices(): Promise<AudioDevice[]> {
     return [];
   },
-  async playToDevices() {
+  async playToDevices(_audioData: Uint8Array, _deviceIds: string[]) {
     // Web playback uses the default <audio> element path
   },
   stopPlayback() {},
@@ -89,10 +114,12 @@ const webLifecycle: PlatformLifecycle = {
   async restartServer() {
     throw new Error('Not running in Tauri environment');
   },
-  async setKeepServerRunning() {},
-  async setBackendOverride() {},
+  async setKeepServerRunning(_keep: boolean) {},
+  async setBackendOverride(_backend?: string | null) {},
   async setupWindowCloseHandler() {},
-  subscribeToServerLogs: () => noop,
+  subscribeToServerLogs(_callback: (entry: ServerLogEntry) => void) {
+    return noop;
+  },
 };
 
 const webMetadata: PlatformMetadata = {
