@@ -16,6 +16,8 @@ from typing import List, Tuple
 
 import numpy as np
 
+from .audio import LEAD_IN_MARKER, engine_uses_lead_marker, trim_leading_marker
+
 logger = logging.getLogger("voicebox.chunked-tts")
 
 # Default chunk size in characters.  Can be overridden per-request via
@@ -272,6 +274,7 @@ async def generate_chunked(
     paragraph_pause_ms: int = 0,
     runaway_detector=None,
     chunk_measure: ChunkMeasure = len,
+    lead_marker: bool = False,
 ) -> tuple[np.ndarray, int]:
     """Generate audio with automatic chunking for long text.
 
@@ -305,6 +308,10 @@ async def generate_chunked(
         unstable output, the affected text is split in half and retried.
     chunk_measure : callable
         Function used to measure text against ``max_chunk_chars``.
+    lead_marker : bool
+        Prefix every text sent to the backend with :data:`LEAD_IN_MARKER`
+        ("sss. ") and trim the marker (plus any leading artifact) from the
+        returned audio. Used for engines that emit a leading burst artifact.
 
     Returns
     -------
@@ -341,6 +348,7 @@ async def generate_chunked(
                     paragraph_pause_ms=0,  # inner chunks never re-split
                     runaway_detector=runaway_detector,
                     chunk_measure=chunk_measure,
+                    lead_marker=lead_marker,
                 )
                 if sample_rate is None:
                     sample_rate = para_sr
@@ -351,13 +359,21 @@ async def generate_chunked(
                 audio_chunks.append(np.asarray(para_audio, dtype=np.float32))
             return np.concatenate(audio_chunks), sample_rate
 
+    def _postprocess(audio: np.ndarray, sample_rate: int) -> np.ndarray:
+        if lead_marker:
+            audio = trim_leading_marker(audio, sample_rate)
+        if trim_fn is not None:
+            audio = trim_fn(audio, sample_rate)
+        return np.asarray(audio, dtype=np.float32)
+
     async def generate_one(
         chunk_text: str,
         chunk_seed: int | None,
         retry_depth: int = 0,
     ) -> tuple[np.ndarray, int]:
+        spoken_text = f"{LEAD_IN_MARKER}{chunk_text}" if lead_marker else chunk_text
         chunk_audio, chunk_sr = await backend.generate(
-            chunk_text,
+            spoken_text,
             voice_prompt,
             language,
             chunk_seed,
@@ -367,7 +383,7 @@ async def generate_chunked(
         if runaway_detector is not None and runaway_detector(chunk_audio, chunk_sr):
             chunk_size = chunk_measure(chunk_text)
             if retry_depth >= MAX_RUNAWAY_RETRIES or chunk_size <= MIN_RUNAWAY_RETRY_CHARS:
-                if trim_fn is not None:
+                if trim_fn is not None or lead_marker:
                     # Engines with a trim step (Chatterbox) already cut the
                     # silence-then-noise tail; prefer the trimmed clip over
                     # failing the whole generation when we cannot split further.
@@ -375,7 +391,7 @@ async def generate_chunked(
                         "Unstable TTS output for %d chars could not be retried further; keeping trimmed output",
                         len(chunk_text),
                     )
-                    return np.asarray(trim_fn(chunk_audio, chunk_sr), dtype=np.float32), chunk_sr
+                    return _postprocess(chunk_audio, chunk_sr), chunk_sr
                 raise RuntimeError(
                     "TTS output remained unstable after retrying smaller text chunks"
                 )
@@ -417,9 +433,7 @@ async def generate_chunked(
                 sample_rate,
             )
 
-        if trim_fn is not None:
-            chunk_audio = trim_fn(chunk_audio, chunk_sr)
-        return np.asarray(chunk_audio, dtype=np.float32), chunk_sr
+        return _postprocess(chunk_audio, chunk_sr), chunk_sr
 
     chunks = split_text_into_chunks(text, max_chunk_chars, measure=chunk_measure)
 
@@ -494,4 +508,5 @@ async def generate_chunked_for_engine(
         runaway_detector=runaway_detector,
         chunk_measure=chunk_measure_for_engine(engine),
         paragraph_pause_ms=paragraph_pause_ms,
+        lead_marker=engine_uses_lead_marker(engine),
     )

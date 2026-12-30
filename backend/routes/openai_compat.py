@@ -413,7 +413,6 @@ async def create_speech(request: Request, db: Session = Depends(get_db)):
 
 async def _create_speech(request: Request, db: Session) -> Response:
     from ..backends import (
-        engine_needs_trim,
         engine_retries_runaway,
         ensure_model_cached_or_raise,
         get_tts_backend_for_engine,
@@ -422,7 +421,8 @@ async def _create_speech(request: Request, db: Session) -> Response:
     from ..mcp_server.resolve import resolve_profile
     from ..services import profiles
     from ..services.generation import release_generation_memory
-    from ..utils.chunked_tts import generate_chunked
+    from ..utils.audio import build_trim_fn
+    from ..utils.chunked_tts import generate_chunked_for_engine
 
     try:
         body = await request.json()
@@ -512,12 +512,8 @@ async def _create_speech(request: Request, db: Session) -> Response:
     else:
         voice_prompt = await profiles.create_voice_prompt_for_profile(str(profile.id), db, engine=engine)
 
-    trim_fn = None
+    trim_fn = build_trim_fn(engine)
     runaway_detector = None
-    if engine_needs_trim(engine):
-        from ..utils.audio import trim_tts_output
-
-        trim_fn = trim_tts_output
     if engine_retries_runaway(engine):
         from ..utils.audio import has_tts_runaway
 
@@ -525,10 +521,11 @@ async def _create_speech(request: Request, db: Session) -> Response:
 
     started = time.monotonic()
     try:
-        audio, sample_rate = await generate_chunked(
+        audio, sample_rate = await generate_chunked_for_engine(
             tts_model,
             text,
             voice_prompt,
+            engine=engine,
             language=getattr(profile, "language", None) or "en",
             instruct=data.instructions,
             trim_fn=trim_fn,

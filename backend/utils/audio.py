@@ -2,11 +2,26 @@
 Audio processing utilities.
 """
 
+import logging
 import math
 import numpy as np
 import soundfile as sf
 import librosa
-from typing import Tuple, Optional
+from typing import Callable, Tuple, Optional
+
+logger = logging.getLogger("voicebox.audio")
+
+# Prefix added to the text sent to engines that emit a leading burst/decay
+# artifact (Qwen3-TTS family). "sss." makes the model start with a clean /s/
+# sibilant followed by a sentence pause, so we can remove the artifact and
+# the marker itself without guessing where speech begins.
+LEAD_IN_MARKER = "sss. "
+LEAD_MARKER_ENGINES = frozenset({"qwen", "qwen_custom_voice", "qwen_voice_design"})
+
+
+def engine_uses_lead_marker(engine: str) -> bool:
+    """Whether *engine* should get the sibilant lead-in marker for trimming."""
+    return engine in LEAD_MARKER_ENGINES
 
 
 def normalize_audio(
@@ -401,23 +416,157 @@ def trim_leading_artifact(
     return trimmed
 
 
-def build_trim_fn(engine: str):
-    """Build the per-chunk trim pipeline for an engine.
+def trim_leading_marker(
+    audio: np.ndarray,
+    sample_rate: int = 24000,
+    frame_ms: int = 10,
+    sibilant_hf_ratio: float = 0.2,
+    sibilant_zcr: float = 0.12,
+    sibilant_min_db: float = -50.0,
+    min_sibilant_ms: int = 40,
+    max_marker_start_ms: int = 1500,
+    speech_below_peak_db: float = 35.0,
+    min_pause_ms: int = 60,
+    max_search_ms: int = 2500,
+    preroll_ms: int = 30,
+    fade_ms: int = 8,
+) -> np.ndarray:
+    """Remove a leading artifact and the "sss." lead-in marker.
 
-    Always removes the leading burst artifact (pattern-detected, safe for
-    all engines); additionally applies ``trim_tts_output`` for engines that
-    hallucinate trailing noise (e.g. Chatterbox).
+    The TTS text is prefixed with :data:`LEAD_IN_MARKER` ("sss. "), which the
+    engine renders as an artifact (if any) followed by a sibilant /s/ and a
+    short pause before the real speech. We locate that first sibilant run by
+    its high-frequency energy and zero-crossing rate, require a pause after it,
+    and cut to just before the speech onset.
+
+    If the marker is not found (or speech follows the sibilant with no pause),
+    the audio is returned unchanged: this never guesses based on speech shape,
+    so it cannot cut a first syllable.
+    """
+    frame_len = int(sample_rate * frame_ms / 1000)
+    if frame_len == 0 or len(audio) < frame_len * 8:
+        return audio
+
+    max_analysis_ms = max_marker_start_ms + max_search_ms + frame_ms * 4
+    analysis_samples = min(len(audio), int(sample_rate * max_analysis_ms / 1000))
+    analysis = np.asarray(audio[:analysis_samples], dtype=np.float32)
+    n_frames = len(analysis) // frame_len
+    if n_frames < 8:
+        return audio
+
+    frames = analysis[: n_frames * frame_len].reshape(n_frames, frame_len)
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    db = 20.0 * np.log10(rms + 1e-12)
+    peak_db = float(20.0 * np.log10(np.max(np.abs(analysis)) + 1e-12))
+    speech_db = max(peak_db - speech_below_peak_db, -55.0)
+
+    window = np.hanning(frame_len).astype(np.float32)
+    freqs = np.fft.rfftfreq(frame_len, 1.0 / sample_rate)
+    hf_mask = freqs >= 3000.0
+
+    def _frame_features(i: int) -> tuple[float, float]:
+        seg = frames[i]
+        spec = np.abs(np.fft.rfft(seg * window)) ** 2
+        total = float(spec.sum())
+        hf = float(spec[hf_mask].sum() / (total + 1e-12)) if hf_mask.any() else 0.0
+        zcr = float(np.mean(np.abs(np.diff(np.signbit(seg).astype(np.int8)))))
+        return hf, zcr
+
+    def _is_sibilant(i: int) -> bool:
+        if db[i] < sibilant_min_db:
+            return False
+        hf, zcr = _frame_features(i)
+        return hf >= sibilant_hf_ratio and zcr >= sibilant_zcr
+
+    # 1) Find the first sibilant run (the "sss" marker). The artifact burst
+    #    before it is low-frequency (hf ~0, low ZCR) and skipped.
+    max_start_frames = min(n_frames, int(max_marker_start_ms / frame_ms))
+    min_sibilant_frames = max(1, int(min_sibilant_ms / frame_ms))
+    marker_start = -1
+    marker_end = -1
+    i = 0
+    while i < max_start_frames:
+        if _is_sibilant(i):
+            j = i
+            while j < n_frames and _is_sibilant(j):
+                j += 1
+            if j - i >= min_sibilant_frames:
+                marker_start, marker_end = i, j
+                break
+            i = j
+        else:
+            i += 1
+    if marker_start < 0:
+        logger.debug("Lead marker: no sibilant found; leaving audio unchanged")
+        return audio
+
+    # 2) Require a pause after the marker, then find the speech onset.
+    min_pause_frames = max(1, int(min_pause_ms / frame_ms))
+    max_end_frame = min(n_frames, marker_end + int(max_search_ms / frame_ms))
+    gap_start = -1
+    gap_len = 0
+    k = marker_end
+    while k < max_end_frame:
+        if db[k] < speech_db:
+            run_start = k
+            while k < max_end_frame and db[k] < speech_db:
+                k += 1
+            if k - run_start >= min_pause_frames:
+                gap_start = run_start
+                gap_len = k - run_start
+                break
+        else:
+            k += 1
+    if gap_start < 0:
+        logger.debug("Lead marker: no pause after sibilant; leaving audio unchanged")
+        return audio
+
+    # First speech frame after the pause.
+    speech_onset = -1
+    for k in range(gap_start + gap_len, max_end_frame):
+        if db[k] >= speech_db:
+            speech_onset = k
+            break
+    if speech_onset < 0:
+        logger.debug("Lead marker: no speech after marker; leaving audio unchanged")
+        return audio
+
+    # 3) Cut to just before speech onset, never into the marker sibilant.
+    preroll_frames = max(0, int(preroll_ms / frame_ms))
+    start_frame = max(marker_end, speech_onset - preroll_frames)
+    start_sample = start_frame * frame_len
+    if start_sample <= 0 or len(audio) - start_sample < frame_len:
+        return audio
+
+    trimmed = audio[start_sample:].copy()
+    fade_samples = int(sample_rate * fade_ms / 1000)
+    if fade_samples > 0 and len(trimmed) > fade_samples:
+        fade = np.sin(np.linspace(0, np.pi / 2, fade_samples)) ** 2
+        trimmed[:fade_samples] *= fade
+    logger.debug(
+        "Lead marker trimmed %.0f ms (sibilant %.0f-%.0f ms, speech at %.0f ms)",
+        start_sample / sample_rate * 1000,
+        marker_start * frame_ms,
+        marker_end * frame_ms,
+        speech_onset * frame_ms,
+    )
+    return trimmed
+
+
+def build_trim_fn(engine: str) -> Optional[Callable[[np.ndarray, int], np.ndarray]]:
+    """Build the trailing trim pipeline for an engine.
+
+    Leading artifacts are removed by :func:`trim_leading_marker` when the
+    engine gets the "sss." lead-in marker (see :data:`LEAD_MARKER_ENGINES`).
+    No shape-based leading heuristic is applied: it could match real speech
+    and cut the first syllable.
     """
     # Local import to avoid any import cycle with backends.
     from ..backends import engine_needs_trim
 
-    def _trim(audio: np.ndarray, sample_rate: int) -> np.ndarray:
-        audio = trim_leading_artifact(audio, sample_rate)
-        if engine_needs_trim(engine):
-            audio = trim_tts_output(audio, sample_rate)
-        return audio
-
-    return _trim
+    if not engine_needs_trim(engine):
+        return None
+    return trim_tts_output
 
 
 def preprocess_reference_audio(
