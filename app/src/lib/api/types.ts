@@ -1104,3 +1104,67 @@ export interface DubExportResponse {
   export: DubExportRecord | null;
   job: DubJob | null;
 }
+
+export type SoundKind = 'music' | 'sfx';
+export type SoundEngineId = 'musicgen' | 'musicgen_melody' | 'stable_audio_sfx';
+export type SoundReferenceMode = 'melody' | 'continuation' | 'style';
+
+export interface SoundEngineModel {
+  model_name: string;
+  display_name: string;
+  licence: string | null;
+  commercial_use: boolean | null;
+  downloaded: boolean;
+  loaded: boolean;
+  max_duration: number;
+  size_mb: number | null;
+}
+
+export interface SoundEngineInfo {
+  engine: SoundEngineId;
+  display_name: string;
+  models: SoundEngineModel[];
+}
+
+export interface SoundEngineListResponse {
+  engines: SoundEngineInfo[];
+}
+
+export interface SoundGenerationResponse {
+  id: string;
+  kind: SoundKind;
+  prompt: string;
+  engine: SoundEngineId;
+  model_name: string;
+  status: 'queued' | 'loading_model' | 'generating' | 'completed' | 'failed' | 'cancelled';
+  audio_path: string | null;
+  duration: number | null;
+  sample_rate: number | null;
+  seed: number | null;
+  params: Record<string, unknown>;
+  error: string | null;
+  generation_seconds: number | null;
+  created_at: string | null;
+  queue_position: number | null;
+}
+
+export interface SoundGenerationListResponse {
+  generations: SoundGenerationResponse[];
+}
+
+export interface SoundGenerateRequest {
+  prompt: string;
+  kind: SoundKind;
+  engine?: SoundEngineId;
+  duration?: number;
+  seed?: number | null;
+  steps?: number;
+  cfg_scale?: number;
+  guidance_scale?: number;
+  temperature?: number;
+  top_k?: number;
+  top_p?: number;
+  reference_audio_base64?: string | null;
+  reference_mode?: SoundReferenceMode;
+  init_noise_level?: number;
+}

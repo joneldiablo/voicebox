@@ -55,7 +55,41 @@
     "unknown": "Unknown",
     "unknownError": "Unknown error"
   },
+  "sound": {
+  "title": "Music & Sound Effects",
+  "subtitle": "Describe music or a sound effect, or start from a reference clip. MusicGen and Stable Audio run locally on your GPU.",
+  "refresh": "Refresh",
+  "kind": {
+    "music": "Music",
+    "sfx": "Sound effect"
+  },
+  "prompt": "Prompt",
+  "placeholder": {
+    "music": "e.g. warm acoustic guitar with soft piano, upbeat 100 BPM",
+    "sfx": "e.g. heavy wooden door slamming shut in a stone hall"
+  },
+  "engine": "Engine",
+  "duration": "Duration",
+  "seed": "Seed",
+  "seedPlaceholder": "Random",
+  "reference": "Reference audio (optional)",
+  "referenceMode": "Reference mode",
+  "mode": {
+    "melody": "Melody conditioning",
+    "continuation": "Continue audio",
+    "style": "Match style / edit"
+  },
+  "generate": "Generate",
+  "recent": "Recent sounds",
+  "empty": "Nothing generated yet. Describe a sound above to get started.",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "errors": {
+    "emptyPrompt": "Write a prompt first."
+  }
+},
   "nav": {
+    "sound": "Sounds",
     "generate": "Generate",
     "stories": "Stories",
     "captures": "Captures",

@@ -79,6 +79,10 @@ import type {
   DubProject,
   DubProjectCreate,
   DubProjectDetail,
+  SoundEngineListResponse,
+  SoundGenerateRequest,
+  SoundGenerationListResponse,
+  SoundGenerationResponse,
 } from './types';
 
 function formatErrorDetail(detail: unknown, fallback: string): string {
@@ -1215,6 +1219,45 @@ class ApiClient {
 
   getDubEventsUrl(): string {
     return `${this.getBaseUrl()}/dub/events`;
+  }
+
+  // ── Sound (music & SFX) ─────────────────────────────────────────────
+  async getSoundEngines(): Promise<SoundEngineListResponse> {
+    return this.request<SoundEngineListResponse>('/sound/engines');
+  }
+
+  async generateSound(data: SoundGenerateRequest): Promise<SoundGenerationResponse> {
+    return this.request<SoundGenerationResponse>('/sound/generate', {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  }
+
+  async listSoundGenerations(kind?: 'music' | 'sfx'): Promise<SoundGenerationListResponse> {
+    const query = kind ? `?kind=${kind}` : '';
+    return this.request<SoundGenerationListResponse>(`/sound/generations${query}`);
+  }
+
+  async getSoundGeneration(id: string): Promise<SoundGenerationResponse> {
+    return this.request<SoundGenerationResponse>(`/sound/generations/${id}`);
+  }
+
+  async cancelSoundGeneration(id: string): Promise<SoundGenerationResponse> {
+    return this.request<SoundGenerationResponse>(`/sound/generations/${id}/cancel`, {
+      method: 'POST',
+    });
+  }
+
+  async deleteSoundGeneration(id: string): Promise<{ message: string }> {
+    return this.request<{ message: string }>(`/sound/generations/${id}`, { method: 'DELETE' });
+  }
+
+  soundAudioUrl(id: string): string {
+    return `${this.getBaseUrl()}/sound/generations/${id}/audio`;
+  }
+
+  soundExportUrl(id: string, format: 'wav' | 'mp3'): string {
+    return `${this.getBaseUrl()}/sound/generations/${id}/export-audio?format=${format}`;
   }
 }
 

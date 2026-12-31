@@ -126,6 +126,13 @@ def get_generations_dir() -> Path:
     return path
 
 
+def get_sounds_dir() -> Path:
+    """Get sounds directory path (music and SFX generations)."""
+    path = _data_dir / "sounds"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
 def get_captures_dir() -> Path:
     """Get captures directory path."""
     path = _data_dir / "captures"

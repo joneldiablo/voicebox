@@ -15,6 +15,7 @@ import {
   House,
   Info,
   Mic,
+  Music,
   Plug,
   ScrollText,
   Settings,
@@ -45,6 +46,7 @@ import { LogsPage } from '@/components/ServerTab/LogsPage';
 import { MCPPage } from '@/components/ServerTab/MCPPage';
 import { SettingsLayout } from '@/components/ServerTab/ServerTab';
 import { Sidebar } from '@/components/Sidebar';
+import { SoundTab } from '@/components/SoundTab/SoundTab';
 import { StoriesTab } from '@/components/StoriesTab/StoriesTab';
 import { Toaster } from '@/components/ui/toaster';
 import { VoicesTab } from '@/components/VoicesTab/VoicesTab';
@@ -165,6 +167,20 @@ const generateRoute = createRoute({
       labelKey: 'nav.generate',
       icon: Volume2,
       keywords: ['tts', 'speak', 'say', 'text to speech', 'synthesize', 'speech'],
+    },
+  },
+});
+
+// Music & SFX route
+const soundRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/sound',
+  component: SoundTab,
+  staticData: {
+    command: {
+      labelKey: 'nav.sound',
+      icon: Music,
+      keywords: ['music', 'sfx', 'sound effect', 'soundtrack', 'audio generation', 'melody'],
     },
   },
 });
@@ -405,6 +421,7 @@ const serverRedirectRoute = createRoute({
 const routeTree = rootRoute.addChildren([
   indexRoute,
   generateRoute,
+  soundRoute,
   storiesRoute,
   dubbingRoute,
   dubbingProjectRoute,

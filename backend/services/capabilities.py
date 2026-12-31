@@ -24,7 +24,7 @@ OPENAI_ENDPOINTS: tuple[tuple[str, str, str], ...] = (
 def build_capabilities(base_url: str) -> dict[str, Any]:
     """Describe this server. ``base_url`` is the origin the caller reached, without a trailing slash."""
     from .. import __version__
-    from ..backends import enabled_tts_engines, get_stt_model_configs
+    from ..backends import SOUND_ENGINES, enabled_tts_engines, get_stt_model_configs
     from ..routes.openai_compat import (
         OPENAI_MODEL_ALIASES,
         OPENAI_STT_ALIASES,
@@ -69,5 +69,23 @@ def build_capabilities(base_url: str) -> dict[str, Any]:
             "response_formats": list(TRANSCRIPTION_FORMATS),
             "input_formats": [ext.lstrip(".") for ext in TRANSCRIPTION_INPUT_EXTS],
             "timestamps": False,
+        },
+        "sound": {
+            "engines": [
+                {"engine": engine, "display_name": name}
+                for engine, name in SOUND_ENGINES.items()
+            ],
+            "endpoints": [
+                {"method": "GET", "path": "/sound/engines", "description": "Music/SFX engines and model status."},
+                {"method": "POST", "path": "/sound/generate", "description": "Generate music or a sound effect."},
+                {"method": "GET", "path": "/sound/generations", "description": "List recent music/SFX generations."},
+                {"method": "GET", "path": "/sound/generations/{id}", "description": "One generation's status."},
+                {"method": "POST", "path": "/sound/generations/{id}/cancel", "description": "Cancel an active generation."},
+                {"method": "GET", "path": "/sound/generations/{id}/audio", "description": "Play the generated WAV."},
+                {"method": "GET", "path": "/sound/generations/{id}/export-audio", "description": "Download as wav or mp3."},
+                {"method": "DELETE", "path": "/sound/generations/{id}", "description": "Delete a generation and its audio."},
+            ],
+            "max_duration_seconds": {"music": 30, "sfx": 120},
+            "response_formats": ["wav", "mp3"],
         },
     }

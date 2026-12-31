@@ -40,6 +40,19 @@ NEW_TOOLS = [
     "voicebox_clone_voice",
 ]
 DUB_TOOLS = ["voicebox_dub_start", "voicebox_dub_status", "voicebox_dub_get_lines", "voicebox_dub_export"]
+SOUND_TOOLS = [
+    "voicebox_list_sound_engines",
+    "voicebox_list_models",
+    "voicebox_load_model",
+    "voicebox_unload_model",
+    "voicebox_download_model",
+    "voicebox_generate_music",
+    "voicebox_generate_sfx",
+    "voicebox_sound_status",
+    "voicebox_sound_cancel",
+    "voicebox_list_sound_generations",
+    "voicebox_export_sound",
+]
 
 
 @pytest.fixture
@@ -97,7 +110,7 @@ async def test_tools_list_keeps_original_four_first_and_adds_new_tools(mcp):
         listed = await client.list_tools()
     names = [t.name for t in listed]
     assert names[:4] == ORIGINAL_TOOLS
-    assert names[4:] == NEW_TOOLS + DUB_TOOLS
+    assert names[4:] == NEW_TOOLS + DUB_TOOLS + SOUND_TOOLS
     assert len(names) >= 9
     for tool in listed:
         assert tool.inputSchema["type"] == "object"

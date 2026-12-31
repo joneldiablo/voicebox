@@ -1066,3 +1066,70 @@ class SetupCheckResponse(BaseModel):
     tiers: List[SetupTier]
     recommended_tier: Optional[str] = None
     checked_at: datetime
+
+
+class SoundGenerateRequest(BaseModel):
+    """Request to generate music or a sound effect."""
+
+    prompt: str = Field(..., min_length=1, max_length=2000)
+    kind: Literal["music", "sfx"] = "music"
+    engine: Optional[str] = Field(None, pattern="^(musicgen|musicgen_melody|stable_audio_sfx)$")
+    duration: float = Field(8.0, ge=1.0, le=120.0)
+    seed: Optional[int] = None
+    steps: int = Field(8, ge=1, le=50)
+    cfg_scale: float = Field(1.0, ge=0.0, le=10.0)
+    guidance_scale: float = Field(3.0, ge=0.0, le=20.0)
+    temperature: float = Field(1.0, ge=0.1, le=3.0)
+    top_k: int = Field(250, ge=0, le=1000)
+    top_p: float = Field(0.95, gt=0.0, le=1.0)
+    reference_audio_base64: Optional[str] = None
+    reference_mode: Literal["melody", "continuation", "style"] = "melody"
+    init_noise_level: float = Field(0.8, ge=0.0, le=1.0)
+
+
+class SoundGenerationResponse(BaseModel):
+    """A music/SFX generation row."""
+
+    id: str
+    kind: str
+    prompt: str
+    engine: str
+    model_name: str
+    status: str
+    audio_path: Optional[str] = None
+    duration: Optional[float] = None
+    sample_rate: Optional[int] = None
+    seed: Optional[int] = None
+    params: dict[str, Any] = Field(default_factory=dict)
+    error: Optional[str] = None
+    generation_seconds: Optional[float] = None
+    created_at: Optional[datetime] = None
+    queue_position: Optional[int] = None
+
+    class Config:
+        from_attributes = True
+
+
+class SoundGenerationListResponse(BaseModel):
+    generations: List[SoundGenerationResponse]
+
+
+class SoundEngineModel(BaseModel):
+    model_name: str
+    display_name: str
+    licence: Optional[str] = None
+    commercial_use: Optional[bool] = None
+    downloaded: bool = False
+    loaded: bool = False
+    max_duration: float
+    size_mb: Optional[int] = None
+
+
+class SoundEngineInfo(BaseModel):
+    engine: str
+    display_name: str
+    models: List[SoundEngineModel]
+
+
+class SoundEngineListResponse(BaseModel):
+    engines: List[SoundEngineInfo]

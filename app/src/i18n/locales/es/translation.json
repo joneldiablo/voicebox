@@ -55,7 +55,41 @@
     "unknown": "Desconocido",
     "unknownError": "Error desconocido"
   },
+  "sound": {
+  "title": "Música y Efectos de Sonido",
+  "subtitle": "Describe música o un efecto, o parte de una pista de referencia. MusicGen y Stable Audio corren localmente en tu GPU.",
+  "refresh": "Actualizar",
+  "kind": {
+    "music": "Música",
+    "sfx": "Efecto de sonido"
+  },
+  "prompt": "Prompt",
+  "placeholder": {
+    "music": "p. ej. guitarra acústica cálida con piano suave, alegre 100 BPM",
+    "sfx": "p. ej. portazo de madera pesada en un salón de piedra"
+  },
+  "engine": "Motor",
+  "duration": "Duración",
+  "seed": "Semilla",
+  "seedPlaceholder": "Aleatoria",
+  "reference": "Audio de referencia (opcional)",
+  "referenceMode": "Modo de referencia",
+  "mode": {
+    "melody": "Condicionar melodía",
+    "continuation": "Continuar audio",
+    "style": "Editar / estilo similar"
+  },
+  "generate": "Generar",
+  "recent": "Sonidos recientes",
+  "empty": "Todavía no has generado nada. Describe un sonido arriba para empezar.",
+  "cancel": "Cancelar",
+  "delete": "Eliminar",
+  "errors": {
+    "emptyPrompt": "Escribe un prompt primero."
+  }
+},
   "nav": {
+    "sound": "Sonidos",
     "generate": "Generar",
     "stories": "Historias",
     "captures": "Capturas",

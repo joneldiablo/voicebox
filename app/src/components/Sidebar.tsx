@@ -7,6 +7,7 @@ import {
   House,
   type LucideIcon,
   Mic,
+  Music,
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
@@ -34,6 +35,7 @@ interface SidebarProps {
 type NavPath =
   | '/'
   | '/generate'
+  | '/sound'
   | '/stories'
   | '/dubbing'
   | '/captures'
@@ -66,6 +68,7 @@ interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { id: 'home', path: '/', icon: House, labelKey: 'nav.home', exact: true },
   { id: 'generate', path: '/generate', icon: Volume2, labelKey: 'nav.generate' },
+  { id: 'sound', path: '/sound', icon: Music, labelKey: 'nav.sound' },
   { id: 'stories', path: '/stories', icon: AudioLines, labelKey: 'nav.stories' },
   { id: 'dubbing', path: '/dubbing', icon: Film, labelKey: 'nav.dubbing', preview: true },
   { id: 'captures', path: '/captures', icon: Captions, labelKey: 'nav.captures' },

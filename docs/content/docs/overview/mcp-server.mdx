@@ -115,6 +115,16 @@ for the shim to connect.
 | `voicebox_describe_voice` | Preview the attributes Voicebox reads from a voice description. Saves nothing. |
 | `voicebox_design_voice` | Create a voice from a text description. |
 | `voicebox_clone_voice` | Create a voice from a reference clip. |
+| `voicebox_dub_start` | Dub a video or audio file into target languages (consent required). |
+| `voicebox_dub_status` | A dub project status, jobs, issues and exports. |
+| `voicebox_dub_get_lines` | A dub project lines as JSON or SRT. |
+| `voicebox_dub_export` | Export a dub as MP4, WAV, SRT, VTT or TXT. |
+| `voicebox_list_models` | Every model with licence, download and load status. |
+| `voicebox_load_model` / `voicebox_unload_model` / `voicebox_download_model` | Manage model loading and downloads. |
+| `voicebox_list_sound_engines` | Music/SFX engines and model status. |
+| `voicebox_generate_music` | Generate music with MusicGen (or MusicGen Melody with reference audio). |
+| `voicebox_generate_sfx` | Generate a sound effect with Stable Audio 3 Small-SFX. |
+| `voicebox_sound_status` / `voicebox_sound_cancel` / `voicebox_list_sound_generations` / `voicebox_export_sound` | Follow, cancel, list and export music/SFX generations. |
 
 The server also exposes one resource, `history://recent`: the last 20
 generations, newest first, as JSON (`id`, `profile_name`, `text`,

@@ -63,9 +63,20 @@ claude mcp add --transport http voicebox \
 | `voicebox_dub_status`     | A dub's stage and progress, per-language takes and issues, readiness problems with a fix, every exported file. Pass an export's `job_id` to follow that job. |
 | `voicebox_dub_get_lines`  | A dub's lines with translation, take and fit state, as JSON or SRT; `only_issues` (JSON) keeps the ones to fix. |
 | `voicebox_dub_export`     | Write the dub as MP4 (video copied), WAV, SRT, VTT or TXT and return the path, or a `job_id` to follow while an MP4/WAV still renders. |
+| `voicebox_list_sound_engines` | Music/SFX engines with model status, licence and maximum duration. |
+| `voicebox_list_models`    | Every registered model (TTS/STT/LLM/music/SFX) with licence, size, downloaded and loaded status. |
+| `voicebox_load_model`     | Load a model by `model_name` into memory. |
+| `voicebox_unload_model`   | Unload a model by `model_name` (omit to unload everything). |
+| `voicebox_download_model` | Start downloading a model by `model_name`. |
+| `voicebox_generate_music` | Generate music (`musicgen` or `musicgen_melody` with reference audio). |
+| `voicebox_generate_sfx`   | Generate a sound effect with Stable Audio 3 Small-SFX (up to 120s). |
+| `voicebox_sound_status`   | Status, queue position and error of a music/SFX generation. |
+| `voicebox_sound_cancel`   | Cancel a queued or running music/SFX generation. |
+| `voicebox_list_sound_generations` | Recent music/SFX generations, optionally filtered by kind. |
+| `voicebox_export_sound`   | Export a music/SFX generation as WAV or MP3. |
 
 Resource: `history://recent`, the last 20 generations as JSON. Errors from
-the tools in `agent_tools.py` and `dub_tools.py` are OpenAI-style `{"error": {...}}` JSON.
+the tools in `agent_tools.py`, `dub_tools.py` and `sound_tools.py` are OpenAI-style `{"error": {...}}` JSON.
 
 All tools resolve voice profiles in this precedence:
 

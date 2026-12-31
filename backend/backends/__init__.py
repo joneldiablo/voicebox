@@ -127,6 +127,7 @@ MODEL_LICENCES: dict[str, bool] = {
     "Llama-3.2": True,
     "CC-BY-NC": False,
     "CC-BY-4.0": True,
+    "Stability-AI-Community": False,
 }
 
 
@@ -316,6 +317,8 @@ _stt_backend: Optional[STTBackend] = None
 _stt_backend_lock = threading.Lock()
 _llm_backends: dict[str, LLMBackend] = {}
 _llm_backends_lock = threading.Lock()
+_sound_backends: dict = {}
+_sound_backends_lock = threading.Lock()
 
 # Custom OpenAI-compatible LLM endpoint config, seeded from persisted
 # capture settings on startup and refreshed whenever the settings service
@@ -343,6 +346,14 @@ TTS_ENGINES = {
     "kokoro": "Kokoro",
     "openvoice": "OpenVoice V2",
     "omnivoice": "OmniVoice",
+}
+
+# Music and sound-effect engines. Separate from TTS_ENGINES: they take a
+# prompt rather than a voice profile and have their own /sound routes and UI.
+SOUND_ENGINES = {
+    "musicgen": "MusicGen Small",
+    "musicgen_melody": "MusicGen Melody",
+    "stable_audio_sfx": "Stable Audio 3 Small-SFX",
 }
 
 # Repos a backend downloads at a fixed commit instead of main. Download
@@ -818,8 +829,43 @@ def _get_qwen_llm_configs() -> list[ModelConfig]:
     ]
 
 
+def _get_sound_model_configs() -> list[ModelConfig]:
+    """Return music/SFX model configs (non-commercial weights)."""
+    return [
+        ModelConfig(
+            model_name="musicgen-small",
+            display_name="MusicGen Small (music, non-commercial)",
+            engine="musicgen",
+            hf_repo_id="facebook/musicgen-small",
+            licence="CC-BY-NC",
+            size_mb=2400,
+        ),
+        ModelConfig(
+            model_name="musicgen-melody",
+            display_name="MusicGen Melody (music from reference, non-commercial)",
+            engine="musicgen_melody",
+            hf_repo_id="facebook/musicgen-melody",
+            licence="CC-BY-NC",
+            size_mb=6230,
+        ),
+        ModelConfig(
+            model_name="stable-audio-3-small-sfx",
+            display_name="Stable Audio 3 Small-SFX (sound effects)",
+            engine="stable_audio_sfx",
+            hf_repo_id="cocktailpeanut/stable-audio-3-small-sfx",
+            licence="Stability-AI-Community",
+            size_mb=3300,
+        ),
+    ]
+
+
+def get_sound_model_configs() -> list[ModelConfig]:
+    """Return only music/SFX model configs."""
+    return _get_sound_model_configs()
+
+
 def get_all_model_configs() -> list[ModelConfig]:
-    """Return the full list of model configs (TTS + STT + LLM)."""
+    """Return the full list of model configs (TTS + STT + LLM + sound)."""
     return (
         _get_qwen_model_configs()
         + _get_qwen_custom_voice_configs()
@@ -829,6 +875,7 @@ def get_all_model_configs() -> list[ModelConfig]:
         + _get_whisper_configs()
         + _get_parakeet_configs()
         + _get_qwen_llm_configs()
+        + _get_sound_model_configs()
     )
 
 
@@ -948,6 +995,12 @@ async def track_model_download(config: ModelConfig, load, *, force: bool = False
 
 async def load_engine_model(engine: str, model_size: str = "default") -> None:
     """Load a model for the given engine, handling engines with multiple model sizes."""
+    if engine in SOUND_ENGINES:
+        backend = get_sound_backend_for_engine(engine)
+        await backend.load_model_async(model_size)
+        return
+    if _sound_backends and any(b.is_loaded() for b in _sound_backends.values()):
+        await asyncio.to_thread(unload_sound_models)
     backend = get_tts_backend_for_engine(engine)
     if engine in ("qwen", "qwen_custom_voice"):
         load = partial(backend.load_model_async, model_size)
@@ -965,6 +1018,8 @@ async def load_engine_model(engine: str, model_size: str = "default") -> None:
 
 async def load_stt_model(backend: STTBackend, model_size: str) -> None:
     """Load an STT model (a Whisper size or Parakeet) through download tracking."""
+    if _sound_backends and any(b.is_loaded() for b in _sound_backends.values()):
+        await asyncio.to_thread(unload_sound_models)
     config = next((c for c in get_stt_model_configs() if c.model_size == model_size), None)
     if config is None:
         await backend.load_model(model_size)
@@ -978,6 +1033,8 @@ async def load_llm_model(backend: LLMBackend, model_size: str) -> None:
 
     if isinstance(backend, OpenAICompatLLMBackend):
         return
+    if _sound_backends and any(b.is_loaded() for b in _sound_backends.values()):
+        await asyncio.to_thread(unload_sound_models)
     config = find_model_config(get_llm_model_configs(), "qwen_llm", model_size)
     if config is None:
         await backend.load_model(model_size)
@@ -1022,6 +1079,13 @@ def unload_model_by_config(config: ModelConfig) -> bool:
     from . import get_tts_backend_for_engine
     from ..services import tts, transcribe
     from ..utils.cache import clear_voice_prompt_memory_cache
+
+    if config.engine in SOUND_ENGINES:
+        backend = get_sound_backend_for_engine(config.engine)
+        if backend.is_loaded():
+            backend.unload_model()
+            return True
+        return False
 
     if config.engine in STT_ENGINES:
         stt = transcribe.get_whisper_model()
@@ -1139,16 +1203,17 @@ def _counted(method):
     return wrapper
 
 
-def unload_all_loaded_models(poll_seconds: float = 0.2) -> list[str]:
+def unload_all_loaded_models(poll_seconds: float = 0.2, include_sound: bool = True) -> list[str]:
     """Unload every model held by a backend that already exists, once no model call is running.
 
     Blocks until idle, so call it off the event loop. Only inspects existing
     instances: constructing a backend resolves its device, which can wait on
     a running accelerator self-test. New model calls wait while it unloads.
+    Pass include_sound=False to keep music/SFX backends loaded.
     """
     # One sweep at a time: a second one would reopen the gate when it finished.
     with _sweep_lock:
-        return _sweep_when_idle(poll_seconds)
+        return _sweep_when_idle(poll_seconds, include_sound=include_sound)
 
 
 def unload_when_idle(backend, poll_seconds: float = 0.2, timeout: float = 10.0) -> bool:
@@ -1180,7 +1245,7 @@ def unload_when_idle(backend, poll_seconds: float = 0.2, timeout: float = 10.0) 
             _unloading.discard(key)
 
 
-def _sweep_when_idle(poll_seconds: float) -> list[str]:
+def _sweep_when_idle(poll_seconds: float, include_sound: bool = True) -> list[str]:
     global _sweeping
     from ..utils.cache import clear_voice_prompt_memory_cache
 
@@ -1196,7 +1261,9 @@ def _sweep_when_idle(poll_seconds: float) -> list[str]:
             tts_backends = list(_tts_backends.values())
         with _llm_backends_lock:
             llm_backends = list(_llm_backends.values())
-        candidates = [*tts_backends, _tts_backend, _stt_backend, *llm_backends]
+        with _sound_backends_lock:
+            sound_backends = list(_sound_backends.values()) if include_sound else []
+        candidates = [*tts_backends, _tts_backend, _stt_backend, *llm_backends, *sound_backends]
 
         unloaded: list[str] = []
         seen: set[int] = set()
@@ -1225,6 +1292,9 @@ def check_model_loaded(config: ModelConfig) -> bool:
     from ..services import tts, transcribe
 
     try:
+        if config.engine in SOUND_ENGINES:
+            return get_sound_backend_for_engine(config.engine).is_loaded()
+
         if config.engine in STT_ENGINES:
             return stt_model_loaded(transcribe.get_whisper_model(), config.model_size)
 
@@ -1254,6 +1324,10 @@ def get_model_load_func(config: ModelConfig):
     from . import get_tts_backend_for_engine
     from ..services import tts, transcribe
 
+    if config.engine in SOUND_ENGINES:
+        sound_backend = get_sound_backend_for_engine(config.engine)
+        return lambda: sound_backend.load_model_async(None)
+
     if config.engine in STT_ENGINES:
         return lambda: transcribe.get_whisper_model().load_model(config.model_size)
 
@@ -1267,6 +1341,43 @@ def get_model_load_func(config: ModelConfig):
         return lambda: get_llm_backend_for_engine("qwen_llm").load_model(config.model_size)
 
     return lambda: get_tts_backend_for_engine(config.engine).load_model()
+
+
+def get_sound_backend_for_engine(engine: str):
+    """Get or create a music/SFX backend for the given sound engine."""
+    if engine in _sound_backends:
+        return _sound_backends[engine]
+    with _sound_backends_lock:
+        if engine in _sound_backends:
+            return _sound_backends[engine]
+        from .sound_backends import SOUND_BACKENDS
+
+        backend_cls = SOUND_BACKENDS.get(engine)
+        if backend_cls is None:
+            raise ValueError(f"Unknown sound engine: {engine}. Supported: {list(SOUND_ENGINES)}")
+        backend = _track_activity(backend_cls())
+        _sound_backends[engine] = backend
+        return backend
+
+
+def unload_sound_models(keep: Optional[str] = None) -> list[str]:
+    """Unload loaded music/SFX backends (optionally keeping *keep* engine loaded)."""
+    unloaded: list[str] = []
+    with _sound_backends_lock:
+        backends = [b for engine, b in _sound_backends.items() if engine != keep]
+    for backend in backends:
+        try:
+            if backend.is_loaded():
+                backend.unload_model()
+                unloaded.append(type(backend).__name__)
+        except Exception as exc:
+            logger.warning("Could not unload %s: %s", type(backend).__name__, exc)
+    return unloaded
+
+
+def get_existing_sound_backend(engine: str):
+    """Existing sound backend without constructing one (safe for status calls)."""
+    return _sound_backends.get(engine)
 
 
 def get_existing_tts_backend(engine: str = "qwen") -> Optional[TTSBackend]:
@@ -1520,6 +1631,7 @@ def reset_backends():
     _tts_backends.clear()
     _stt_backend = None
     _llm_backends.clear()
+    _sound_backends.clear()
     _custom_llm_endpoint = None
     _custom_llm_model = None
     _custom_llm_api_key = None

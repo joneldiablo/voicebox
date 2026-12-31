@@ -532,6 +532,9 @@ Voicebox's code is MIT, but each model's weights carry their own licence. Where 
 | Qwen3 0.6B | Apache-2.0 | Yes | [Qwen/Qwen3-0.6B](https://huggingface.co/Qwen/Qwen3-0.6B) |
 | Qwen3 1.7B | Apache-2.0 | Yes | [Qwen/Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) |
 | Qwen3 4B | Apache-2.0 | Yes | [Qwen/Qwen3-4B](https://huggingface.co/Qwen/Qwen3-4B) |
+| MusicGen Small (music, non-commercial) | CC-BY-NC | No | [facebook/musicgen-small](https://huggingface.co/facebook/musicgen-small) |
+| MusicGen Melody (music from reference, non-commercial) | CC-BY-NC | No | [facebook/musicgen-melody](https://huggingface.co/facebook/musicgen-melody) |
+| Stable Audio 3 Small-SFX (sound effects) | Stability-AI-Community | No | [cocktailpeanut/stable-audio-3-small-sfx](https://huggingface.co/cocktailpeanut/stable-audio-3-small-sfx) |
 
 - **OmniVoice is non-commercial.** Its weights are CC-BY-NC because of its training data (the OmniVoice code is Apache-2.0), and its bundled Higgs Audio V2 audio tokenizer is under the Boson Higgs Audio 2 Community License. Do not use OmniVoice output commercially.
 - **TADA** weights are under the Llama 3.2 Community License, which allows commercial use subject to its terms, including Meta's acceptable use policy and the 700 million monthly active user threshold.

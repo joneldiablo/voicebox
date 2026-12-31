@@ -14,6 +14,27 @@ from ..utils.capture_chords import (
 Base = declarative_base()
 
 
+class SoundGeneration(Base):
+    """A generated music or sound-effect clip."""
+
+    __tablename__ = "sound_generations"
+
+    id = Column(String, primary_key=True, default=lambda: str(uuid.uuid4()))
+    kind = Column(String, nullable=False, default="music", index=True)  # music | sfx
+    prompt = Column(Text, nullable=False)
+    engine = Column(String, nullable=False)
+    model_name = Column(String, nullable=False)
+    audio_path = Column(String, nullable=True)
+    duration = Column(Float, nullable=True)
+    sample_rate = Column(Integer, nullable=True)
+    seed = Column(Integer, nullable=True)
+    params = Column(JSON, nullable=False, default=dict)
+    status = Column(String, nullable=False, default="queued", index=True)
+    error = Column(Text, nullable=True)
+    generation_seconds = Column(Float, nullable=True)
+    created_at = Column(DateTime, default=lambda: datetime.now(UTC), index=True)
+
+
 class VoiceProfile(Base):
     """Voice profile.
 
